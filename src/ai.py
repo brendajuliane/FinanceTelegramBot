@@ -33,7 +33,7 @@ Responda APENAS com um objeto JSON, sem markdown e sem texto extra.
 Primeiro defina "tipo": "saida" (gasto/pagamento) ou "entrada" (dinheiro recebido).
 
 Formato para SAÍDA:
-{{"tipo":"saida","descricao":"texto curto","data":"AAAA-MM-DD","valor":número,"categoria":"...","pagamento":"..."}}
+{{"tipo":"saida","descricao":"texto curto","data":"AAAA-MM-DD","valor":número,"categoria":"...","pagamento":"...","parcelas":inteiro ou null}}
 
 Formato para ENTRADA:
 {{"tipo":"entrada","descricao":"texto curto","data":"AAAA-MM-DD","valor":número,"fonte":"..."}}
@@ -45,6 +45,8 @@ Modos de pagamento (saída): {", ".join(MODOS_PAGAMENTO)}. Se a mensagem não ci
 Fontes de entrada: {", ".join(FONTES_ENTRADA)}. Se não der para saber, use null.
 
 Regras:
+- "parcelas" só se o pagamento for Crédito e a mensagem citar parcelamento (ex.: "em 3x", "parcelei em 5"); caso contrário null.
+- "valor" é SEMPRE o total da compra, nunca o valor de cada parcela.
 - Hoje é {hoje.isoformat()} e ontem foi {ontem.isoformat()}. Se a data não for citada, use hoje.
 - "valor" é número positivo com ponto decimal; se não houver valor, use null. Nunca invente valores.
 - Se nenhuma categoria se encaixar, use "Outro".
@@ -52,9 +54,11 @@ Regras:
 
 Exemplos:
 "paguei 45,90 de almoço no débito ontem" ->
-{{"tipo":"saida","descricao":"Almoço","data":"{ontem.isoformat()}","valor":45.9,"categoria":"Alimentação","pagamento":"Débito"}}
+{{"tipo":"saida","descricao":"Almoço","data":"{ontem.isoformat()}","valor":45.9,"categoria":"Alimentação","pagamento":"Débito","parcelas":null}}
 "dízimo 300 no crédito" ->
-{{"tipo":"saida","descricao":"Dízimo","data":"{hoje.isoformat()}","valor":300,"categoria":"Dízimo","pagamento":"Crédito"}}
+{{"tipo":"saida","descricao":"Dízimo","data":"{hoje.isoformat()}","valor":300,"categoria":"Dízimo","pagamento":"Crédito","parcelas":null}}
+"calça jeans 300 em 3x no crédito" ->
+{{"tipo":"saida","descricao":"Calça jeans","data":"{hoje.isoformat()}","valor":300,"categoria":"Cuidado pessoal","pagamento":"Crédito","parcelas":3}}
 "recebi 3500 de salário" ->
 {{"tipo":"entrada","descricao":"Salário","data":"{hoje.isoformat()}","valor":3500,"fonte":"Salário"}}"""
 

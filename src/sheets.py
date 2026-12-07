@@ -22,31 +22,26 @@ def _worksheet(title: str) -> gspread.Worksheet:
     return _spreadsheet().worksheet(title)
 
 
-def append_record(record: dict) -> str:
-    """Adiciona o registro na aba correta e devolve o nome da aba.
+def _row(record: dict) -> list:
+    """Linha na ordem das colunas.
+
+    Saídas:   Descrição | Data | Valor | Categoria | Modo de pagamento
+    Entradas: Descrição | Data | Valor | Fonte
+    """
+    base = [record["descricao"], record["data"], record["valor"]]
+    if record["tipo"] == "saida":
+        return base + [record["categoria"], record["pagamento"]]
+    return base + [record["fonte"]]
+
+
+def append_records(records: list[dict]) -> str:
+    """Adiciona os registros (todos do mesmo tipo) de uma só vez e devolve o nome da aba.
 
     Função bloqueante: chame com asyncio.to_thread.
-    Ordem das colunas:
-      Saídas:   Descrição | Data | Valor | Categoria | Modo de pagamento
-      Entradas: Descrição | Data | Valor | Fonte
     """
-    if record["tipo"] == "saida":
-        title = SHEET_SAIDAS
-        row = [
-            record["descricao"],
-            record["data"],
-            record["valor"],
-            record["categoria"],
-            record["pagamento"],
-        ]
-    else:
-        title = SHEET_ENTRADAS
-        row = [
-            record["descricao"],
-            record["data"],
-            record["valor"],
-            record["fonte"],
-        ]
+    title = SHEET_SAIDAS if records[0]["tipo"] == "saida" else SHEET_ENTRADAS
     ws = _worksheet(title)
-    ws.append_row(row, value_input_option="USER_ENTERED", table_range="A1")
+    ws.append_rows(
+        [_row(r) for r in records], value_input_option="USER_ENTERED", table_range="A1"
+    )
     return ws.title
