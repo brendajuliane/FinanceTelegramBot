@@ -23,12 +23,15 @@ from models import (
     CHOICES,
     FIELD_HINTS,
     FIELD_LABELS,
-    FIELDS_BY_TIPO,
     TIPO_LABELS,
+    expand_parcelas,
+    fields_for,
     missing_fields,
+    primeira_parcela,
     set_field,
+    today,
 )
-from sheets import append_record
+from sheets import append_records
 
 logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s", level=logging.INFO
@@ -68,15 +71,23 @@ def fmt_data(iso: str) -> str:
 def card_text(r: dict, footer: str = "As informações estão corretas?") -> str:
     e = html.escape
     emoji = "🔴" if r["tipo"] == "saida" else "🟢"
+    credito = r["tipo"] == "saida" and r["pagamento"] == "Crédito"
+    data_line = (
+        f"📅 1ª parcela: {primeira_parcela(today()).strftime('%d/%m/%Y')}"
+        if credito
+        else f"📅 Data: {fmt_data(r['data'])}"
+    )
     lines = [
         f"{emoji} <b>{TIPO_LABELS[r['tipo']]}</b>",
         f"📝 Descrição: {e(r['descricao'] or '—')}",
-        f"📅 Data: {fmt_data(r['data'])}",
+        data_line,
         f"💰 Valor: <b>{fmt_valor(r['valor'])}</b>",
     ]
     if r["tipo"] == "saida":
         lines.append(f"🏷️ Categoria: {e(r['categoria'] or '—')}")
         lines.append(f"💳 Pagamento: {e(r['pagamento'] or '—')}")
+        if credito:
+            lines.append(f"🔢 Parcelas: {r.get('parcelas') or 1}x")
     else:
         lines.append(f"📥 Fonte: {e(r['fonte'] or '—')}")
     return "\n".join(lines) + f"\n\n{footer}"
@@ -94,8 +105,8 @@ def main_kb(pid: str) -> InlineKeyboardMarkup:
     )
 
 
-def edit_kb(pid: str, tipo: str) -> InlineKeyboardMarkup:
-    fields = FIELDS_BY_TIPO[tipo]
+def edit_kb(pid: str, record: dict) -> InlineKeyboardMarkup:
+    fields = fields_for(record)
     rows = [
         [
             InlineKeyboardButton(FIELD_LABELS[f], callback_data=f"f:{pid}:{f}")
@@ -234,7 +245,8 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         await q.answer("Salvando...")
         try:
-            sheet = await asyncio.to_thread(append_record, record)
+            rows = expand_parcelas(record)
+            sheet = await asyncio.to_thread(append_records, rows)
         except Exception:
             log.exception("Falha ao gravar na planilha")
             await q.answer("Erro ao gravar na planilha. Tente de novo.", show_alert=True)
@@ -243,7 +255,14 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if editing and editing["pid"] == pid:
             context.user_data.pop("editing", None)
         await safe_edit(
-            bot, p, card_text(record, f"✅ <b>Registrado em “{html.escape(sheet)}”!</b>"), None
+            bot,
+            p,
+            card_text(
+                record,
+                f"✅ <b>Registrado em “{html.escape(sheet)}”!</b>"
+                + (f" ({len(rows)} linhas)" if len(rows) > 1 else ""),
+            ),
+            None,
         )
 
     elif action == "cancel":
@@ -257,7 +276,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await q.answer()
         context.user_data.pop("editing", None)
         await safe_edit(
-            bot, p, card_text(record, "O que você quer editar?"), edit_kb(pid, record["tipo"])
+            bot, p, card_text(record, "O que você quer editar?"), edit_kb(pid, record)
         )
 
     elif action == "back":
